@@ -1,6 +1,6 @@
 # ESP32 VAG Data Server
 
-**專案狀態：** Architecture Freeze v0.4 完成／Phase 1 software foundation PASS／Phase 2A host core PASS／Phase 3A ReadOnlyGuard PASS／Phase 3B OBD PID/VIN host core PASS／Phase 3C stored-DTC Mode `0x03` host slice PASS／Phase 4A UDS ReadOnlyGuard PASS／Phase 4B UDS host core PASS／Phase 4C UDS `0x19/0x02` host slice PASS／Phase 5A sample semantics PASS／Phase 5B bounded Store/Cache PASS／Phase 5C cooperative Scheduler core PASS／Phase 6a profile identity/selection host PASS／Phase 6b capability/signal registry host PASS／application read projection host PASS／Phase 7 BLE host-side logical contract/mock PASS／Phase 8 Web API/UI fixture host PASS／Logger/export host contract PASS
+**專案狀態：** Architecture Freeze v0.4 已完成；Phase 1 software foundation 與目前列出的 Host-testable modules 已建立並通過其範圍內驗證。這不代表實車／車型支援、目前 ESP32 compile 或硬體驗證完成。
 
 ## 專案目的
 
@@ -16,27 +16,15 @@ v1 concrete path 維持 ESP32-S3 + Classic CAN/TWAI + ISO-TP + OBD-II/UDS + VAG�
 
 Škoda Kamiq 2024 facelift（MQB-A0 family）是初始研究／驗證目標。本專案架構不限定 Kamiq-only，目前也不宣稱已支援 Kamiq 2024。
 
-## 已完成的 Phase 1 foundation
+## 已完成的 software / Host foundation
 
-- Generic Classic CAN types
-- `Board Profile → HardwareConfig → HAL` abstraction
-- deterministic Mock CAN / Fake Clock host-test foundation
-- ESP32-S3 Classic CAN / TWAI backend
-- ESP32 generic S3 compile validation（Arduino CLI / Arduino-ESP32 3.3.11；`src/esp32_twai_can.cpp` participation PASS）
-- GitHub Actions host compile / test CI
-- CAN foundation edge-case regression tests
-- Host-testable Classic CAN ISO-TP / `DiagnosticTransport` core
-- Phase 2A deterministic ISO-TP host tests；歷史 GitHub Actions run `35688710299` PASS at `43a550de1e835fffad22e63f29e03943b6dea6c5`
-- Phase 3A Generic `ReadOnlyGuard` safety gate：semantic OBD Mode `0x01` / `0x09` single-PID allowlist、fail-closed deny、lower transport status propagation，以及 deterministic host tests（implementation `5eefb442bc00e58005cc933fa6d56ab8bbe45ef6`）
-- Phase 3B Generic OBD-II read-only host service：one outstanding request、Mode `0x01` raw data / supported-PID bitmap、Mode `0x09` PID `0x02` VIN response validation，以及 deterministic host tests（implementation `5e038fc114b5ea5b1bab6c1b517023f1e43e35c9`）
-- Phase 3C Generic stored-DTC read host slice：guard constructs only Mode `0x03`; service matches `0x43` and retains at most 16 raw two-byte records, omits `0x0000` padding, and rejects malformed/over-capacity responses（implementation `759e2ae8c3e69bba46580cd7b5155338cd678c2e`；no DTC decoding or vehicle behavior claim）
-- Phase 4A Generic `ReadOnlyGuard` UDS extension：只允許 semantic `ReadDataByIdentifier (0x22)` single-DID request，guard 內部建立 `22 DID_hi DID_lo`，以及 deterministic host tests（implementation `4b8609302dc6569af53d7718d4ea75c152c682cb`）
-- Phase 4B Generic UDS `ReadDataByIdentifier` host service：one outstanding DID read、`0x62` positive matching、terminal NRC 與 bounded `0x78` response-pending，以及 deterministic host tests（implementation `59a10b0f6453c07bc65f370bd6186b0f46e4a997`）
-- Phase 4C Generic UDS `0x19/0x02` host slice：guard 建立 `19 02 <mask>`，保存 availability mask 與最多 15 筆 raw DTC/status records（全零 DTC 仍保留），malformed／overflow fail closed，沿用 bounded NRC `0x78`（implementation `aea66e6f95fe21e8c53e47ef4672f3abcc69b839`；不含解碼或實車宣稱）。
-- Phase 5A normalized VehicleData sample/value semantics：opaque signal ID、normalized unit/source/quality/availability metadata、numeric/boolean/bounded text values、copy-safe storage、64-bit monotonic timestamp，以及 deterministic host tests（implementation `68864ba`）
-- Phase 5B bounded VehicleData Store/Cache：fixed-capacity opaque-ID latest-state set、timestamp ordering、whole-sample replacement、copy-based lookup/snapshot，以及 deterministic host tests（implementation `d7b8552`）
-- Phase 5C cooperative Scheduler core：fixed-capacity opaque jobs、injected Clock、Startup/Periodic/OnDemand、stable due order、single active job，以及 deterministic host tests（implementation `96203ff`）。Job execution 與 completion 由 caller 驅動。
-- Application-facing VehicleData read model／snapshot API：唯讀 current profile identity、associated capability metadata 與 Store copies，保留 support/sample semantics，容量不足明確失敗且不產生部分輸出（implementation `654f4b3a6e2c80248ba3204d8b54d045f32e72f2`）。Client reads 不觸發診斷 TX 或 Scheduler。BLE logical payload/mock、Web API/UI fixture 與 Logger/export host contract 已完成；real BLE stack/GATT/radio、ESP32 Web/Wi-Fi runtime 與 persistent Logger/storage runtime 尚未實作。
+- Generic Classic CAN model、Board Profile → HardwareConfig → HAL、deterministic Mock CAN / Fake Clock，以及 ESP32-S3 TWAI backend foundation。
+- Historical Phase 1 ESP32 generic S3 compile validation used Arduino CLI / Arduino-ESP32 3.3.11 and confirmed `src/esp32_twai_can.cpp` participation; this is not a current compile claim.
+- Host-testable Classic CAN ISO-TP / `DiagnosticTransport` core。
+- Generic read-only OBD-II host services：semantic PID/VIN reads and a bounded Mode `0x03` raw stored-DTC slice, all behind `ReadOnlyGuard`.
+- Generic read-only UDS host services：guarded `0x22` single-DID reads and a bounded `0x19/0x02` raw DTC/status slice.
+- Brand-independent normalized VehicleData sample/value semantics, bounded Store/Cache, cooperative Scheduler core, manual Profile selection / capability registry boundaries, and read-only snapshot projection.
+- BLE logical payload/mock, Web API/UI fixture path, Logger/export record/decoder, and regression-tested Host CI. These are host-side contracts; real BLE/GATT, live ESP32 Web/Wi-Fi and persistent Logger runtime are not implied.
 
 目前 Bench、Hardware 與 Vehicle validation 均為 Pending。
 
@@ -157,11 +145,11 @@ Realtime clients 預計優先讀取 `VehicleData Cache`，不因為瀏覽器 ref
 
 ## 目前開發狀態
 
-已完成 Phase 1 software foundation、Phase 2A host core、Phase 3A `ReadOnlyGuard` safety gate、Phase 3B Generic OBD-II PID/VIN host service、Phase 3C stored-DTC Mode `0x03` host slice、Phase 4A UDS `ReadOnlyGuard` safety extension、Phase 4B Generic UDS host service、Phase 4C `0x19/0x02` host slice、Phase 5A normalized VehicleData sample/value semantics，Phase 5B bounded VehicleData Store/Cache，以及 Phase 5C cooperative Scheduler core；application-facing read projection、Phase 7 BLE host-side logical contract/mock、Phase 8 Web API/UI fixture host path 與 Logger/export host contract 亦已完成：Generic CAN model、Board / HardwareConfig / CAN HAL abstraction、deterministic Mock CAN / Fake Clock、ESP32-S3 TWAI Classic CAN backend、host CI regression tests、Classic CAN ISO-TP / `DiagnosticTransport` core、semantic OBD allowlist、bounded raw two-byte stored-DTC records、UDS `0x22` guard、one-request-at-a-time 的 raw DID data / negative NRC / bounded response-pending semantics、brand-independent opaque signal sample/value representation，以及 fixed-capacity latest-state sample ownership 與 externally-driven Startup/Periodic/OnDemand scheduling。Phase 2A 為 `43a550de`；Phase 3A 為 `5eefb44`；Phase 3B 為 `5e038fc`；Phase 3C 為 `759e2ae`；Phase 4A 為 `4b86093`；Phase 4B 為 `59a10b0`；Phase 5A 為 `68864ba`；Phase 5B 為 `d7b8552`；Phase 5C 為 `96203ff`；以上已有 local host compile/test PASS，Phase 2A CI evidence is historical。
+Software／Host 已完成 Phase 1 foundation、Phase 2A ISO-TP core、Phase 3A–3C guarded OBD host services、Phase 4A–4C guarded UDS host services、Phase 5A–5C VehicleData/Scheduler core、Phase 6a/6b profile/capability boundaries、application read projection，以及 Phase 7 BLE logical contract、Phase 8 Web fixture 和 Logger/export host modules。各自範圍與精確 evidence 以 `VALIDATION.md` 為準；不重複列 implementation commit 清單。
 
-GitHub Actions `Host Tests` 在 `ubuntu-latest` 執行 C++ host compile／regression tests 與 Node.js Web fixture tests，包含既有 correctness regressions。CI 不涵蓋 ESP32 compile、TWAI runtime、Bench、Hardware、Vehicle 或 on-wire validation。詳細驗證證據請見 [VALIDATION.md](VALIDATION.md)，各 commit 的 CI 執行結果以 [GitHub Actions](https://github.com/masini1491/esp32-vag-data-server/actions) 為準。
+GitHub Actions `Host Tests` 在 `ubuntu-latest` 執行 C++ host compile／regression tests 與 Node.js Web fixture tests。已由 GitHub 確認 run `50015728726` 在 baseline `de39e4011f7f2b8762503079a19b80d0bf839fc3` 成功；該 SHA 包含 VAG-UTF8-001 regression。較早的 Phase 2A run `35688710299` 是 host-only 歷史證據，不代表現行完整 workflow。CI 不涵蓋 ESP32 compile、TWAI runtime／on-wire timing、Bench、Hardware 或 Vehicle validation；完整分層證據見 [VALIDATION.md](VALIDATION.md)，後續 Actions 結果見 [GitHub Actions](https://github.com/masini1491/esp32-vag-data-server/actions)。
 
-尚未開始或尚未完成：其他 OBD DTC modes、其他 UDS `0x19` subfunctions / other services、session lifecycle、TesterPresent、DTC decoding、VehicleData Store eviction/TTL/automatic aging、Scheduler application integration / RealtimeTriggered / callbacks / priority / retry、VAG DID/scaling、VAG runtime routing / Kamiq profile mappings / automatic resolver、Phase 6c（仍 evidence-blocked）、application-facing diagnostic TX、real BLE stack/GATT/radio integration、real ESP32 Web/Wi-Fi runtime、persistent Logger/storage runtime、passive CAN decoding，以及 real hardware / vehicle validation。Phase 2A / 3A / 3B / 3C / 4A / 4B / 4C / 5A / 5B / 5C / 6a / 6b、application read projection、Phase 7、Phase 8 與 Logger/export 未重新執行 ESP32 compile，因 ESP32-facing source participation / platform boundary 未改變；既有 Phase 1 ESP32 compile evidence 維持原 scope。Bench、Hardware、Vehicle 仍為 Pending。
+尚未開始或尚未完成：其他 OBD DTC modes、其他 UDS `0x19` subfunctions／other services、DTC decoding、VAG DID/scaling 與 runtime routing／Kamiq mappings、Phase 6c、application-facing diagnostic TX、real BLE/GATT/radio、live ESP32 Web/Wi-Fi、persistent Logger/storage、passive CAN decoding，以及 real hardware／vehicle validation。ESP32 Compile 目前只保留 Phase 1 historical evidence；後續 Host modules 未新增 ESP32 compile evidence。TWAI runtime／on-wire timing、Bench、Hardware、Vehicle 均未驗證並維持 Pending；Kamiq 是研究／驗證目標，未宣稱支援。`VEHICLE_CONFIRMED = none`。
 
 研究與開發規劃詳見 [Development roadmap](docs/DEVELOPMENT.md)；upstream reference index 見 [REFERENCES.md](docs/REFERENCES.md)。
 
