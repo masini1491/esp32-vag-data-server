@@ -9,8 +9,8 @@
 - Future backend 必須有真正的 `ReadOnlyGuard`，不能只隱藏 UI。
 - Web、BLE、API 不得提供 arbitrary raw UDS TX bypass。
 - 任何 diagnostic TX path 必須在送出前經 guard，並以 allowlist 驗證 service 與 operation。
-- Phase 3A 已建立最小 `ReadOnlyGuard` outbound enforcement：只接受 semantic 的 OBD Mode `0x01` 或 `0x09` single-PID request，並由 guard 內部建立兩位元組 payload。所有其他 mode、multi-PID 或 malformed request 都 fail-closed，且不呼叫下層 transport TX。
-- 此 safety gate 不代表 OBD-II response parser、UDS、DTC service semantics、VAG routing 或 application-facing diagnostic TX 已實作。
+- Phase 3A 初始 `ReadOnlyGuard` outbound enforcement 只接受 semantic OBD Mode `0x01` 或 `0x09` single-PID request，並由 guard 內部建立兩位元組 payload；在 Phase 3A scope 中，其他 mode、multi-PID 或 malformed request 都 fail-closed，且不呼叫下層 transport TX。後續 Phase 3C 的專用 Mode `0x03` operation 見下。
+- Phase 3A safety gate 本身不代表 OBD-II response parser、UDS、DTC service semantics、VAG routing 或 application-facing diagnostic TX 已實作；各後續 phase 的新增能力僅限其明列 contract。
 - Phase 3B Generic OBD-II host service 只可經 `ReadOnlyGuard` 發出 Mode `0x01` single-PID request、supported-PID block request，或固定的 Mode `0x09` PID `0x02` VIN request。Phase 3B 本身不提供 DTC mode、arbitrary raw payload、UDS 或 application-facing diagnostic TX；此排除不代表後續 Phase 3C 尚未建立的專用 Mode `0x03` slice。
 - Phase 3C Generic OBD-II stored-DTC host slice 只可經專用 semantic `ReadOnlyGuard` operation 發出 Mode `0x03` request；service 只接受 matching `0x43` response，保留最多 16 筆 raw two-byte DTC records，並忽略 `0x0000` padding。它不解碼 DTC、不建立 vehicle semantics，也不開放其他 DTC modes、arbitrary raw TX 或 application-facing diagnostic TX。
 - Phase 4A `ReadOnlyGuard` safety extension 只允許 semantic UDS `ReadDataByIdentifier (0x22)` single-DID request，並由 guard 內部建立 `22 DID_hi DID_lo`。此 extension 不包含 UDS response parser、NRC、session lifecycle、DTC、TesterPresent、VAG DID 或 scaling semantics。
